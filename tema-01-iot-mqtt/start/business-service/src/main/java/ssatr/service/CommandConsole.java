@@ -2,17 +2,7 @@ package ssatr.service;
 
 import java.util.Scanner;
 
-/**
- * Consola operatorului: citește comenzi de la tastatură.
- *
- *   show                               afișează dashboard-ul
- *   <deviceId> <COMANDA> [parametru]   trimite o comandă unui device, de exemplu
- *                                      device-1 SET_INTERVAL 1000
- *   help                               afișează comenzile
- *   exit                               oprește serviciul
- */
 public class CommandConsole implements Runnable {
-
     private final MqttConnection mqtt;
     private final Dashboard dashboard;
 
@@ -20,39 +10,32 @@ public class CommandConsole implements Runnable {
         this.mqtt = mqtt;
         this.dashboard = dashboard;
     }
-
-    @Override
-    public void run() {
-        Scanner scanner = new Scanner(System.in);
-        printHelp();
-
-        while (scanner.hasNextLine()) {
-            String line = scanner.nextLine().trim();
-
-            if (line.isEmpty()) {
-                continue;
-            } else if (line.equals("exit")) {
-                break;
-            } else if (line.equals("help")) {
-                printHelp();
-            } else if (line.equals("show")) {
-                dashboard.print();
-            } else {
-                sendCommand(line);
+    @Override public void run() {
+        help();
+        Scanner input = new Scanner(System.in);
+        while (input.hasNextLine()) {
+            String line = input.nextLine().strip();
+            switch (line) {
+                case "" -> { }
+                case "show" -> dashboard.print();
+                case "help" -> help();
+                case "exit" -> { return; }
+                default -> sendCommand(line);
             }
         }
     }
-
+    // TODO 6: separăm doar primul câmp; device-ul validează comanda propriu-zisă.
     private void sendCommand(String line) {
-        // TODO 6: separați deviceId de restul liniei
-        //   ("device-1 SET_INTERVAL 1000" -> "device-1" și "SET_INTERVAL 1000")
-        //   și publicați comanda pe Config.commandTopic(deviceId).
-        //   Afișați un mesaj de eroare dacă linia nu are formatul corect.
-        System.out.println("(trimiterea comenzilor neimplementată): " + line);
+        String[] parts = line.split("\\s+", 2);
+        if (parts.length != 2 || !parts[0].matches("[A-Za-z0-9_-]+") || parts[1].isBlank()) {
+            System.out.println("Format: <deviceId> <COMANDA> [parametru]");
+            return;
+        }
+        mqtt.publish(Config.commandTopic(parts[0]), parts[1]);
+        System.out.println("Comanda catre " + parts[0] + ": " + parts[1]);
     }
-
-    private void printHelp() {
-        System.out.println("Comenzi: show | <deviceId> SET_INTERVAL <ms> | <deviceId> SET_THRESHOLD <valoare>");
-        System.out.println("         <deviceId> RESET | <deviceId> STATUS | help | exit");
+    private void help() {
+        System.out.println("show | help | exit | <deviceId> SET_INTERVAL <ms> | <deviceId> SET_THRESHOLD <valoare>");
+        System.out.println("<deviceId> RESET | <deviceId> STATUS");
     }
 }
